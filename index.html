@@ -1,0 +1,128 @@
+ 
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manutenzione Smart</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px system-ui;background:#eef2f6;color:#17354c}
+header{background:#12354c;color:white;padding:24px}
+h1{margin:0;font-size:26px}
+main{max-width:800px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+button{background:#176c80;color:white;border:0;border-radius:8px;padding:12px;font:inherit}
+input,select,textarea{width:100%;padding:12px;margin:6px 0 14px;border:1px solid #bbc8d0;border-radius:8px;font:inherit}
+article,form{background:white;padding:18px;border-radius:12px;margin:12px 0}
+label{font-weight:bold}
+small{color:#607586}
+</style>
+</head>
+<body>
+<header>
+<h1>Manutenzione Smart</h1>
+<p>Gestionale tecnico - Versione 1.0</p>
+</header>
+<main>
+<nav id="menu"></nav>
+<h2 id="titolo"></h2>
+<form id="scheda">
+<label>Ubicazione</label>
+<input id="luogo" required placeholder="Edificio o locale tecnico">
+<label id="etichetta">Descrizione</label>
+<textarea id="descrizione" required></textarea>
+<label>Data</label>
+<input id="data" type="date">
+<label>Operatore</label>
+<input id="operatore">
+<label>Priorità</label>
+<select id="priorita">
+<option>Ordinaria</option>
+<option>Alta</option>
+<option>Urgente</option>
+</select>
+<button type="submit">Salva scheda</button>
+</form>
+<input id="ricerca" placeholder="Cerca nelle schede">
+<div id="elenco"></div>
+<button onclick="esporta()">Esporta archivio</button>
+<p><small>Versione dimostrativa. Dati salvati soltanto su questo dispositivo.</small></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const categorie=["Interventi","Impianti","Segnalazioni","Scadenze","Materiali"];
+let categoria=categorie[0];
+let archivio=[];
+try{archivio=JSON.parse(localStorage.getItem("ms_demo_v1")||"[]")}catch(e){}
+function salva(){
+try{localStorage.setItem("ms_demo_v1",JSON.stringify(archivio))}
+catch(e){alert("Salvataggio locale non disponibile")}
+}
+categorie.forEach(c=>{
+const b=document.createElement("button");
+b.textContent=c;
+b.onclick=()=>{categoria=c;mostra()};
+$("menu").append(b);
+});
+function mostra(){
+$("titolo").textContent=categoria;
+$("elenco").replaceChildren();
+const q=$("ricerca").value.toLowerCase();
+archivio.filter(x=>x.categoria===categoria&&JSON.stringify(x).toLowerCase().includes(q)).forEach(x=>{
+const a=document.createElement("article");
+const h=document.createElement("h3");
+h.textContent=x.luogo;
+a.append(h);
+const p=document.createElement("p");
+p.textContent=x.descrizione;
+a.append(p);
+const s=document.createElement("p");
+s.textContent=[x.data,x.operatore,x.priorita].filter(Boolean).join(" - ");
+a.append(s);
+const sel=document.createElement("select");
+["Da eseguire","In corso","Completato"].forEach(v=>sel.add(new Option(v,v)));
+sel.value=x.stato;
+sel.onchange=()=>{x.stato=sel.value;salva()};
+a.append(sel);
+const b=document.createElement("button");
+b.textContent="Elimina";
+b.onclick=()=>{
+if(confirm("Eliminare questa scheda?")){
+archivio=archivio.filter(y=>y!==x);
+salva();mostra();
+}
+};
+a.append(b);
+$("elenco").append(a);
+});
+}
+$("scheda").onsubmit=e=>{
+e.preventDefault();
+archivio.unshift({
+categoria,
+luogo:$("luogo").value,
+descrizione:$("descrizione").value,
+data:$("data").value,
+operatore:$("operatore").value,
+priorita:$("priorita").value,
+stato:"Da eseguire"
+});
+salva();
+e.target.reset();
+mostra();
+};
+$("ricerca").oninput=mostra;
+function esporta(){
+const blob=new Blob([JSON.stringify(archivio,null,2)],{type:"application/json"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;
+a.download="manutenzione-archivio.json";
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+mostra();
+</script>
+</body>
+</html>
