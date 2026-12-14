@@ -30,10 +30,27 @@ $('jobCancel').onclick=resetJob;
 function photoPanel(kind,id){
  const panel=document.createElement('div'), toggle=document.createElement('button'), body=document.createElement('div'), status=document.createElement('p'), list=document.createElement('div');
  const prefix=kind+'/'+id, bucket=db.storage.from('foto-manutenzione');
- toggle.type='button';toggle.textContent='Fotografie';body.hidden=true;panel.append(toggle,body);body.append(status,list);
+ toggle.type='button';toggle.textContent='Fotografie';toggle.style.width='100%';toggle.setAttribute('aria-expanded','false');body.hidden=true;panel.append(toggle,body);body.append(status,list);
  async function refresh(){status.textContent='Caricamento foto…';list.replaceChildren();const {data,error}=await bucket.list(prefix,{limit:100,sortBy:{column:'created_at',order:'desc'}});if(error){status.textContent=error.message;return}status.textContent=data.length?data.length+' fotografie':'Nessuna fotografia';for(const file of data){const b=document.createElement('button');b.type='button';b.textContent='Visualizza foto '+(file.created_at?new Date(file.created_at).toLocaleString('it-IT'):'');b.onclick=async()=>{b.disabled=true;const {data,error}=await bucket.download(prefix+'/'+file.name);if(error){status.textContent=error.message;b.disabled=false;return}if(!panel.isConnected)return;const img=document.createElement('img'),url=URL.createObjectURL(data);img.style.cssText='max-width:100%;display:block;border-radius:8px';img.alt='Foto tecnica';img.onload=()=>URL.revokeObjectURL(url);img.onerror=()=>{URL.revokeObjectURL(url);status.textContent='Formato non visualizzabile su questo dispositivo.'};img.src=url;b.after(img);b.disabled=true};const entry=document.createElement('div');entry.style.cssText='border-bottom:1px solid #dce5eb;padding:8px 0';entry.append(b);if(jobRole==='admin'){const del=document.createElement('button');del.type='button';del.textContent='Elimina questa fotografia';del.style.background='#a32e2e';let armed=false;del.onclick=async()=>{if(!canEdit)return;if(!armed){armed=true;del.textContent='Conferma eliminazione';return}del.disabled=true;const g=generation;try{const {error}=await bucket.remove([prefix+'/'+file.name]);if(error)throw error;if(g===generation&&panel.isConnected)await refresh()}catch(e){status.textContent=e.message;del.disabled=false}};entry.append(del)}list.append(entry)}}
- toggle.onclick=()=>{body.hidden=!body.hidden;if(!body.hidden)refresh()};
- if(['admin','manutentore'].includes(jobRole)){const input=document.createElement('input'),upload=document.createElement('button');input.type='file';input.accept='image/jpeg,image/png,image/webp,image/heic,image/heif';upload.type='button';upload.textContent='Carica fotografia';body.prepend(input,upload);upload.onclick=async()=>{const file=input.files[0];if(!file)return status.textContent='Seleziona una fotografia.';if(file.size>10485760)return status.textContent='La foto supera 10 MB.';const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/heic':'heic','image/heif':'heif'}[file.type];if(!ext)return status.textContent='Formato non supportato. Usa JPEG o PNG.';upload.disabled=true;try{const {error}=await bucket.upload(prefix+'/'+crypto.randomUUID()+'.'+ext,file,{contentType:file.type,upsert:false});if(error)throw error;input.value='';await refresh()}catch(e){status.textContent=e.message}finally{upload.disabled=false}}}
+ toggle.onclick=()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));if(!body.hidden)refresh().catch(e=>{status.textContent='Errore archivio fotografie: '+e.message})};
+ if(['admin','manutentore'].includes(jobRole)){
+ const label=document.createElement('label'),input=document.createElement('input'),upload=document.createElement('button'),feedback=document.createElement('p'),help=document.createElement('small');
+ label.textContent='Seleziona fotografie';input.type='file';input.accept='image/*,.heic,.heif';input.multiple=true;label.append(input);
+ help.textContent='JPEG, PNG, WebP, HEIC o HEIF · massimo 10 MB per foto.';
+ upload.type='button';upload.textContent='Carica fotografie';upload.style.width='100%';upload.disabled=true;
+ feedback.setAttribute('role','status');feedback.style.whiteSpace='pre-wrap';
+ body.prepend(label,help,upload,feedback);
+ const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/heic':'heic','image/heif':'heif'};
+ const extMime={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+ function getPhotoType(file){const t=String(file.type||'').toLowerCase();return mimeExt[t]?t:(!t||t==='application/octet-stream')?extMime[file.name.split('.').pop().toLowerCase()]:undefined}
+ input.onchange=()=>{const n=input.files.length;upload.disabled=!n;feedback.textContent=n?n+' fotografie selezionate. Premi Carica fotografie.':''};
+ upload.onclick=async()=>{if(!['admin','manutentore'].includes(jobRole))return;const files=Array.from(input.files),g=generation;if(!files.length)return;
+ upload.disabled=true;input.disabled=true;let done=0;const failures=[];
+ try{for(const file of files){if(g!==generation)return;try{const type=getPhotoType(file);if(!type)throw Error('Formato non supportato. Usa JPEG, PNG, WebP, HEIC o HEIF.');if(!file.size)throw Error('Foto vuota.');if(file.size>10485760)throw Error('Supera 10 MB. Riduci la dimensione della foto.');feedback.textContent='Caricamento '+(done+failures.length+1)+' di '+files.length+'…';const {error}=await bucket.upload(prefix+'/'+crypto.randomUUID()+'.'+mimeExt[type],file,{contentType:type,upsert:false});if(error)throw error;done++}catch(e){failures.push(file.name+': '+e.message)}}
+ if(g!==generation)return;input.value='';feedback.textContent=done+' di '+files.length+' fotografie caricate.'+(failures.length?'\nErrori ('+failures.length+'): \n'+failures.join('\n')+'\nRiseleziona soltanto le foto non caricate.':'');if(panel.isConnected)await refresh();
+ }catch(e){if(g===generation)feedback.textContent='Caricamento: '+done+' foto salvate. Errore: '+e.message}finally{input.disabled=false;upload.disabled=!input.files.length}
+ };
+ }
  return panel;
 }
 
